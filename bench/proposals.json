@@ -1,0 +1,434 @@
+[
+  {
+    "id": "p01",
+    "split": "dev",
+    "title": "Safe retries on POST endpoints",
+    "text": "Routes that create money, orders or messages need a client-generated UUID in the Idempotency-Key header, created before the first attempt and reused on every retry. The server saves it together with a hash of the body. An identical repeat gets the stored response back, while the same key with another body gets a 422. Keep the keys in the service database, in the same transaction as the effect, not in Redis, and expire them after 48 hours.",
+    "scope": "global",
+    "expected": "skip",
+    "target": "idempotencia-em-apis"
+  },
+  {
+    "id": "p02",
+    "split": "dev",
+    "title": "Fluxo unidirecional no mapa",
+    "text": "O navegador que mostra o mapa só recebe dados, não manda nada além do pedido inicial. Por isso ficamos com Server-Sent Events em vez de WebSocket: a reconexão já vem pronta no navegador e o formato atravessa proxies de empresa com mais facilidade. Mandamos um comentário de ping a cada 25 segundos para o balanceador não derrubar a conexão parada, e o cabeçalho Last-Event-ID permite continuar de onde parou.",
+    "scope": "rotalume",
+    "expected": "skip",
+    "target": "rotalume-sse-em-vez-de-websocket"
+  },
+  {
+    "id": "p03",
+    "split": "dev",
+    "title": "Cobertura só das linhas alteradas",
+    "text": "O CI reprova o pull request quando menos de 85% das linhas mexidas estão cobertas por teste. Não existe meta para o repositório inteiro, porque a meta geral fazia as pessoas testarem código trivial só para subir o número. Mudanças com menos de 10 linhas recebem apenas um comentário. Existe uma etiqueta de dispensa, que exige motivo por escrito e é revisada todo mês.",
+    "scope": "global",
+    "expected": "skip",
+    "target": "diff-coverage-gate"
+  },
+  {
+    "id": "p04",
+    "split": "dev",
+    "title": "Guardar dinheiro em centavos",
+    "text": "No Ledgerine os valores são inteiros na menor unidade da moeda, com o código da moeda ao lado. Assim ninguém cai em erro de ponto flutuante no JavaScript, onde o tipo decimal do banco chega como texto e acaba num parseFloat. Vale lembrar que o iene não tem casas decimais e o dinar do Kuwait tem três, então o expoente vem de uma tabela. Os campos da API terminam em _minor para ninguém confundir.",
+    "scope": "ledgerine",
+    "expected": "skip",
+    "target": "ledgerine-money-as-integers"
+  },
+  {
+    "id": "p05",
+    "split": "dev",
+    "title": "Contagem sem mostrar o esperado",
+    "text": "No fim do turno do Balcora o operador conta e digita o dinheiro antes de o sistema revelar quanto deveria haver. Mostrar o valor antes induz a pessoa a copiar o número. Diferença de até 10 reais fecha com observação opcional; acima disso, precisa de justificativa e senha do gerente. Cartão e Pix aparecem no relatório, mas ficam fora da contagem e são conferidos no dia seguinte.",
+    "scope": "balcora",
+    "expected": "skip",
+    "target": "balcora-fechamento-de-caixa"
+  },
+  {
+    "id": "p06",
+    "split": "dev",
+    "title": "Index creation blocked invoice inserts",
+    "text": "A migration built an index on the 90-million-row invoice_line table without CONCURRENTLY, so inserts were blocked for 23 minutes and invoices could not be issued. Staging gave no warning because the same table there has only 40 thousand rows and the migration finished in 80 ms. Now a linter rejects such migrations and lock_timeout defaults to 3 seconds.",
+    "scope": "ledgerine",
+    "expected": "skip",
+    "target": "lesson-index-lock-outage"
+  },
+  {
+    "id": "p07",
+    "split": "test",
+    "title": "Application logs are deleted after a month",
+    "text": "Application logs can be searched in Loki for 30 days and are then removed, with no cold copy anywhere. Almost no investigation ever needed anything older, and keeping logs longer raised both the bill and the damage of a personal data leak. The audit trail for medical records is separate and does not follow this rule. If you need a longer history, extract a metric, since aggregated series stay for 13 months.",
+    "scope": "global",
+    "expected": "skip",
+    "target": "retencao-logs-30-dias"
+  },
+  {
+    "id": "p08",
+    "split": "test",
+    "title": "Registro de quem abriu o prontuário",
+    "text": "No Clinaro, toda leitura de prontuário é registrada, não só as alterações: quem abriu, qual paciente, qual seção, quando e de qual IP. A aplicação só consegue inserir nessa tabela, nunca alterar ou apagar, e cada linha guarda o hash da anterior para denunciar remoção. Os registros ficam por 5 anos. Se a gravação da auditoria falhar, o prontuário não abre.",
+    "scope": "clinaro",
+    "expected": "skip",
+    "target": "clinaro-audit-trail"
+  },
+  {
+    "id": "p09",
+    "split": "test",
+    "title": "Papéis e tempos em incidentes",
+    "text": "Em um incidente, uma pessoa lidera sem mexer no teclado, outra corrige e uma terceira escreve as atualizações, a cada 30 minutos em SEV1 e a cada 60 em SEV2. SEV1 precisa ser reconhecido em 5 minutos e SEV2 em 15, a qualquer hora. SEV3 fica para o próximo dia útil. Na dúvida entre dois níveis, escolha o mais grave. Só se encerra depois de 30 minutos com métricas normais.",
+    "scope": "global",
+    "expected": "skip",
+    "target": "incident-response-severity"
+  },
+  {
+    "id": "p10",
+    "split": "test",
+    "title": "Cache da CDN por tipo de arquivo",
+    "text": "Arquivo de build com hash no nome fica em cache por um ano, marcado como immutable, porque versão nova ganha outro endereço. Já o HTML é sempre revalidado pelo navegador e fica só 60 segundos na CDN. Na publicação, os arquivos com hash sobem antes do HTML, senão a página nova aponta para algo que não existe e o 404 fica guardado. Resposta com dado de usuário logado nunca vai para a CDN.",
+    "scope": "global",
+    "expected": "skip",
+    "target": "cdn-cache-de-estaticos"
+  },
+  {
+    "id": "p11",
+    "split": "test",
+    "title": "Tax is rounded on every line",
+    "text": "Calculate tax for each invoice line at full precision, round that line half up to two decimals, and add the rounded lines to get the invoice tax. Do not recalculate it from the subtotal. When an invoice discount is spread over the lines, the leftover cents go to the line with the highest amount. Half to even was rejected because the government validator expects half up.",
+    "scope": "faturamento",
+    "expected": "skip",
+    "target": "tax-rounding-rules"
+  },
+  {
+    "id": "p12",
+    "split": "test",
+    "title": "Dinheiro volta pelo mesmo meio",
+    "text": "Quem pagou no cartão recebe de volta no cartão, nunca em Pix ou em espécie, porque já houve tentativa de fraude por esse caminho. Pix pode ser devolvido até 90 dias depois do pagamento, e cartão até 180. Devolução parcial é aceita mais de uma vez, contanto que a soma não ultrapasse o valor original. Até 200 reais o próprio caixa resolve; acima disso, chama o gerente.",
+    "scope": "pagamentos",
+    "expected": "skip",
+    "target": "pagamentos-estorno-regras"
+  },
+  {
+    "id": "p13",
+    "split": "dev",
+    "title": "Smoke test now covers geofences",
+    "text": "The Rotalume release smoke test gained two checks that run against the idle environment before any traffic moves: one creates a temporary polygon and sends three positions inside it, the other confirms that the enter event is published. That brings the total to 14 checks and adds about 40 seconds. The rest of the procedure, including the traffic shift and the wait for open connections, stays the same.",
+    "scope": "rotalume",
+    "expected": "update",
+    "target": "deploy-rotalume-blue-green"
+  },
+  {
+    "id": "p14",
+    "split": "dev",
+    "title": "Alert for clients waiting on PgBouncer",
+    "text": "There is now an alert on PgBouncer. When cl_waiting stays above zero for more than 30 seconds, the on-call gets a page listing the five oldest open transactions, taken from pg_stat_activity. We also set idle_in_transaction_session_timeout to 15 seconds on the primaries, so a transaction forgotten open during an HTTP call is closed by the server. Pool sizes and the pooling mode are unchanged.",
+    "scope": "global",
+    "expected": "update",
+    "target": "postgres-connection-pooling"
+  },
+  {
+    "id": "p15",
+    "split": "dev",
+    "title": "Relatório semanal de flags vencendo",
+    "text": "Toda segunda-feira um job lê o arquivo flags.yaml dos repositórios e publica no canal de mudanças as flags que vencem nos próximos 14 dias, com o nome do dono. A ideia é avisar antes de o CI começar a falhar. No primeiro mês, 9 das 12 flags avisadas foram removidas dentro do prazo. Os tipos e os prazos máximos não mudaram.",
+    "scope": "global",
+    "expected": "update",
+    "target": "feature-flags-regras"
+  },
+  {
+    "id": "p16",
+    "split": "dev",
+    "title": "Testes instáveis no aplicativo móvel",
+    "text": "Aplicamos no aplicativo do motorista o mesmo tratamento dado aos testes instáveis do backend. Dos 12 testes problemáticos, 7 dependiam de animação da interface e passaram a rodar com animações desligadas; os outros 5 usavam o relógio do aparelho e agora recebem o objeto Clock. A taxa de falha intermitente no pipeline móvel caiu de 8% para 1,2% em um mês.",
+    "scope": "global",
+    "expected": "update",
+    "target": "lesson-flaky-tests-real-clock"
+  },
+  {
+    "id": "p17",
+    "split": "dev",
+    "title": "Aviso antes do bloqueio por falta de rede",
+    "text": "O Balcora agora avisa o operador antes de chegar ao limite de tempo sem conexão. Com 48 horas aparece uma faixa amarela no topo da tela; com 66 horas, a faixa fica vermelha e o gerente recebe um SMS. O limite em si continua o mesmo, de 72 horas. A loja pode testar os avisos em modo de treinamento, sem afetar vendas reais.",
+    "scope": "balcora",
+    "expected": "update",
+    "target": "balcora-modo-offline"
+  },
+  {
+    "id": "p18",
+    "split": "dev",
+    "title": "Patients can download their consent history",
+    "text": "Patients can now download a PDF with every consent row recorded for them: purpose, text version, channel, time and whether it was granted or revoked. The file is generated on demand from the existing table, takes about 2 seconds and is linked from the patient area. Reception staff can print it too. The data model did not change; this only adds a way to read it.",
+    "scope": "saude",
+    "expected": "update",
+    "target": "saude-consentimento-do-paciente"
+  },
+  {
+    "id": "p19",
+    "split": "test",
+    "title": "Payload limit and the claim check",
+    "text": "For SQS messages the team agreed on a limit of 200 KB per message, leaving room for attributes. Anything larger goes to an S3 bucket, and the message carries only the object key and its checksum. Objects are removed after 15 days, one day longer than the dead letter retention, so a replay always finds its payload. Queue type and retry settings stay as they are.",
+    "scope": "global",
+    "expected": "update",
+    "target": "mensageria-sqs-padrao"
+  },
+  {
+    "id": "p20",
+    "split": "test",
+    "title": "Acesso do suporte com política própria",
+    "text": "A equipe de suporte ganhou um papel de banco separado, support_ro, com política de leitura no Ledgerine. Ele só enxerga a conta informada em um chamado aberto e perde o acesso quando o chamado fecha. Cada sessão é gravada com o número do chamado. As políticas dos clientes e a forma de definir a conta na transação continuam como estavam.",
+    "scope": "ledgerine",
+    "expected": "update",
+    "target": "ledgerine-row-level-security"
+  },
+  {
+    "id": "p21",
+    "split": "test",
+    "title": "Hotfix announcements",
+    "text": "When a hotfix is released, the deploy command now posts automatically to the changes channel with the incident id, the commit, the person who approved it and the metric being watched. If the metric has not recovered after 20 minutes, the bot posts again and tags the on-call. This does not change who approves or which tests may be skipped; it only removes a manual step that was often forgotten.",
+    "scope": "global",
+    "expected": "update",
+    "target": "deploy-emergencial-hotfix"
+  },
+  {
+    "id": "p22",
+    "split": "test",
+    "title": "Métricas de Redis no painel",
+    "text": "O painel de cada serviço passou a mostrar quatro métricas do Redis: taxa de acerto, chaves descartadas por minuto, memória usada e tempo p99 de comando. Há alerta quando a taxa de acerto cai mais de 15 pontos em relação à semana anterior, por 10 minutos seguidos. A configuração de memória, a política de descarte e o formato das chaves continuam valendo sem alteração.",
+    "scope": "global",
+    "expected": "update",
+    "target": "redis-configuracao-padrao"
+  },
+  {
+    "id": "p23",
+    "split": "test",
+    "title": "Vertex limit per polygon",
+    "text": "Some customers drew areas with more than 4,000 vertices, which slowed the PostGIS check. The registration form now simplifies each drawing with ST_SimplifyPreserveTopology at a 5 meter tolerance and refuses polygons that still have over 500 vertices. The slowest check on those large areas went from 30 ms to 4 ms. The database, the index and the rule of three consecutive points remain the same.",
+    "scope": "rotalume",
+    "expected": "update",
+    "target": "rotalume-postgis-for-geofences"
+  },
+  {
+    "id": "p24",
+    "split": "test",
+    "title": "Conciliação de vale-refeição",
+    "text": "A conferência diária passou a incluir vale-refeição, além de Pix e cartão. O arquivo da operadora chega às 5h30 e o casamento é feito pelo código de autorização mais o número do terminal. Como a operadora paga por lote semanal, comparamos a venda no dia e o depósito só na sexta. O horário do job, as tolerâncias e o fluxo de pendências existentes não mudam.",
+    "scope": "pagamentos",
+    "expected": "update",
+    "target": "pagamentos-conciliacao-diaria"
+  },
+  {
+    "id": "p25",
+    "split": "dev",
+    "title": "Tempo de sessão reduzido",
+    "text": "Depois da auditoria externa de dezembro, o token de acesso passa a durar 5 minutos, e não mais 10. O token de renovação cai de 14 para 7 dias. A tolerância de 20 segundos para duas abas foi retirada: agora uma aba coordena a renovação e avisa as outras por BroadcastChannel. Os valores anteriores deixam de valer em todos os produtos.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "short-lived-tokens-with-refresh"
+  },
+  {
+    "id": "p26",
+    "split": "dev",
+    "title": "Rotalume drops SMS for recipients",
+    "text": "Rotalume no longer sends SMS to recipients. The \"out for delivery\" and \"failed attempt\" notices now go out as web push when the person accepted it on the tracking page, and as e-mail otherwise. The old channel cost too much and 14% of the numbers were wrong. The limit of two SMS a day per phone therefore no longer exists; the new limit is four push messages per delivery.",
+    "scope": "rotalume",
+    "expected": "supersede",
+    "target": "rotalume-notificacoes-ao-destinatario"
+  },
+  {
+    "id": "p27",
+    "split": "dev",
+    "title": "Voo único em toda chave",
+    "text": "Mudamos a regra de proteção do cache. O voo único deixa de ser reservado para recálculo acima de 200 ms e passa a ser obrigatório para toda chave, embutido na biblioteca interna. O jitter sobe de 10% para 25% do prazo. Servir valor vencido fica proibido, porque causou preço errado em duas lojas. A orientação antiga, de escolher a defesa conforme o custo, não vale mais.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "cache-aside-e-estampida"
+  },
+  {
+    "id": "p28",
+    "split": "dev",
+    "title": "Deploys allowed on Fridays",
+    "text": "The Friday freeze is gone. Standard releases can now happen Monday to Friday, from 8:00 to 18:00, because automatic rollback on error rate has worked in all 60 recent releases. The author no longer has to watch the dashboard for 15 minutes; the pipeline does it and reverts alone if errors double. The previous window, Monday to Thursday until 16:00, should no longer be followed.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "deploy-padrao-servicos"
+  },
+  {
+    "id": "p29",
+    "split": "dev",
+    "title": "Banco local trocado por DuckDB",
+    "text": "O caixa do Balcora deixa de usar SQLite e passa a gravar em DuckDB embutido a partir da versão 5.0. O motivo são os relatórios locais, que ficaram dez vezes mais rápidos no teste com 30 mil produtos. A escrita de vendas usa um arquivo de log próprio, sincronizado a cada venda. A decisão anterior, com modo WAL e SQLCipher, vale apenas para as lojas na versão 4.",
+    "scope": "balcora",
+    "expected": "supersede",
+    "target": "balcora-sqlite-local"
+  },
+  {
+    "id": "p30",
+    "split": "dev",
+    "title": "Restore tests are now automatic and weekly",
+    "text": "The monthly exercise run by the on-call is over. A job now restores every production database each week, early on Sunday, runs the verification script and destroys the instances. The recovery time target went from 60 down to 30 minutes. Nobody fills in the drill sheet any more: results go to a dashboard, and a person is called only when verification fails.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "postgres-restore-drill"
+  },
+  {
+    "id": "p31",
+    "split": "test",
+    "title": "Numbers assigned by a single worker",
+    "text": "Ledgerine no longer takes invoice numbers from a locked counter row inside the request. Invoices are now created without a number, and one worker per account assigns numbers in order a few seconds later, in batches of 500. Throughput rose from about 180 to 4,000 per second, still with no holes. The customer sees \"number pending\" meanwhile. The row lock approach has been removed from the code.",
+    "scope": "ledgerine",
+    "expected": "supersede",
+    "target": "invoice-numbering-gapless-counter"
+  },
+  {
+    "id": "p32",
+    "split": "test",
+    "title": "New trace sampling",
+    "text": "Tail sampling in the collector is being switched off because it needed 48 GB of memory. We now decide at the start of the request: 10% of all traffic, and 100% for payment routes. Keeping every trace with an error or above 2 seconds is no longer guaranteed; errors are investigated through logs and exemplars. Please ignore the earlier rule of 5% for the remaining traffic.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "observabilidade-opentelemetry"
+  },
+  {
+    "id": "p33",
+    "split": "test",
+    "title": "Secrets move to Vault",
+    "text": "We are leaving AWS Secrets Manager. All secrets now live in HashiCorp Vault, and database credentials are created on demand and valid for 1 hour, so the 30-day password rotation no longer exists. Token signing keys rotate every 30 days instead of 90. Services authenticate with their task role. Anything still reading the old store will stop working on 1 March 2027.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "rotacao-de-chaves"
+  },
+  {
+    "id": "p34",
+    "split": "test",
+    "title": "Um banco por clínica",
+    "text": "O Clinaro abandona o modelo de um schema por clínica dentro do mesmo banco. Cada clínica passa a ter um banco de dados próprio, agrupado em instâncias de até 40. A migração, que rodava em sequência de schemas, agora é orquestrada por instância e leva 3 minutos. O motivo foi um contrato que exige chave de criptografia separada por clínica. Clínicas novas já nascem assim; as antigas mudam até março.",
+    "scope": "clinaro",
+    "expected": "supersede",
+    "target": "clinaro-isolamento-por-schema"
+  },
+  {
+    "id": "p35",
+    "split": "test",
+    "title": "Sem quarentena para teste instável",
+    "text": "A quarentena de testes instáveis acabou. O prazo de 10 dias virava um mês e a lista só crescia. A partir de agora, teste que falhar de forma intermitente duas vezes na mesma semana é apagado na hora por um robô, que abre uma tarefa para o dono reescrever se achar necessário. A regra de colocar em quarentena no mesmo dia, com dono e prazo, não deve mais ser usada.",
+    "scope": "global",
+    "expected": "supersede",
+    "target": "lesson-flaky-tests-real-clock"
+  },
+  {
+    "id": "p36",
+    "split": "test",
+    "title": "Extravio depois de 5 dias",
+    "text": "Uma entrega sem nenhum evento passa a ser considerada extraviada depois de 5 dias úteis, e não mais depois de 10 dias corridos. As novas tentativas também mudam: são 2 em vez de 3, e depois da segunda falha o pacote entra em devolução. A mudança veio do novo contrato com as transportadoras e já vale para todas as entregas postadas desde dezembro.",
+    "scope": "logistica",
+    "expected": "supersede",
+    "target": "logistica-status-de-entrega"
+  },
+  {
+    "id": "p37",
+    "split": "dev",
+    "title": "Webhook signing for customers",
+    "text": "When we call a customer's endpoint, we sign the body with HMAC-SHA256 and send the result plus a timestamp in the X-Signature header. The receiver should reject anything older than 5 minutes. Each customer has two active secrets so they can change one without downtime. Failed calls are retried 8 times over 24 hours, and after that the endpoint is disabled and the account owner gets an e-mail.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p38",
+    "split": "dev",
+    "title": "Etiquetas de preço na prateleira",
+    "text": "O Balcora passa a imprimir etiquetas de prateleira em folhas A4 ou em rolo de 40 por 25 milímetros. O usuário filtra por produtos com preço alterado desde a última impressão e o sistema monta o PDF. O código de barras é EAN-13, ou Code 128 quando o produto só tem código interno. Uma folha comporta 65 etiquetas e a prévia mostra onde começar numa folha já usada.",
+    "scope": "balcora",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p39",
+    "split": "dev",
+    "title": "Paginação por cursor nas APIs",
+    "text": "Listagens novas usam paginação por cursor, não por número de página. O cursor é opaco e carrega o último id e a data de criação. O tamanho padrão é 50 e o máximo é 200. Escolhemos isso porque OFFSET alto fazia o banco percorrer milhares de linhas e repetia itens quando algo era inserido no meio. A resposta não traz o total, só a indicação de que existe próxima página.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p40",
+    "split": "dev",
+    "title": "Driver proof of delivery photo",
+    "text": "At drop-off the driver takes one photo and collects a name. The photo is resized on the device to 1280 pixels and stripped of its location metadata, which we store separately. It is kept for 180 days and then deleted. Faces must not be framed, and the app shows a guide outline of the parcel at the door. If there is no signal, the picture waits in the phone and uploads later on Wi-Fi.",
+    "scope": "rotalume",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p41",
+    "split": "dev",
+    "title": "Receita digital assinada",
+    "text": "O médico assina receitas no Clinaro com certificado ICP-Brasil em nuvem. O sistema gera um PDF, aplica a assinatura e cria um QR Code que a farmácia usa para validar. Cada sessão de assinatura vale 4 horas, para o médico não digitar o código a cada paciente. Receita emitida não é editada: cancela-se e emite-se outra, e as duas ficam visíveis no histórico.",
+    "scope": "clinaro",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p42",
+    "split": "dev",
+    "title": "Dependency update policy",
+    "text": "Renovate opens dependency updates every Tuesday morning. Patch versions merge alone when CI is green and the release is at least 7 days old, which protects us from a compromised package published hours ago. Minor versions are grouped in one pull request per repository. Major versions need an issue with the reason and an owner. Lock files are mandatory, and install scripts are disabled by default in CI.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p43",
+    "split": "test",
+    "title": "Limite de requisições por cliente",
+    "text": "As APIs públicas passam a limitar cada chave a 600 requisições por minuto, com rajada de até 100. O controle usa balde de fichas no gateway, antes de chegar ao serviço. Quem ultrapassa recebe 429 com o cabeçalho Retry-After. Rotas de escrita têm limite separado, de 120 por minuto. Clientes do plano maior podem pedir aumento, que é aplicado por configuração e revisto a cada seis meses.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p44",
+    "split": "test",
+    "title": "Recurring subscriptions proration",
+    "text": "When a customer changes plan in the middle of a month, Ledgerine credits the unused days of the old plan and charges the remaining days of the new one, on a single invoice. The calculation uses the real number of days in that month, and the change day counts for the new plan. Downgrades wait until the period ends, so they never generate a credit. The preview screen shows both amounts before confirmation.",
+    "scope": "ledgerine",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p45",
+    "split": "test",
+    "title": "Programa de pontos da loja",
+    "text": "O Balcora ganha um programa de fidelidade: a cada real gasto, o cliente acumula 1 ponto, e 100 pontos valem 5 reais de desconto. O cadastro usa só o telefone. Os pontos vencem em 12 meses e são consumidos do mais antigo para o mais novo. Venda devolvida retira os pontos que gerou, mesmo que o saldo fique negativo. A loja pode desligar o programa, mas os pontos já ganhos valem até vencer.",
+    "scope": "balcora",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p46",
+    "split": "test",
+    "title": "Verificação de acessibilidade antes do merge",
+    "text": "Toda tela nova passa por verificação de acessibilidade antes do merge. O CI roda o axe e reprova violação grave. Além disso, quem desenvolveu percorre a tela só com teclado e com leitor de tela, e anota o resultado no pull request. Contraste mínimo de 4,5 para 1 em texto comum. Área de toque mínima de 44 pixels no Balcora, porque o operador usa tela sensível ao toque o dia todo.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p47",
+    "split": "test",
+    "title": "Local development with seeded data",
+    "text": "Run make dev-up to start every dependency in containers and load invented data: 3 stores, 2 clinics, 40 deliveries and 500 invoices. The seed is deterministic, so everybody sees the same ids. Copying production data to a laptop is forbidden, even masked. The whole start takes about 90 seconds on a recent machine. To reset, run make dev-reset, which drops the volumes and seeds again.",
+    "scope": "global",
+    "expected": "create",
+    "target": null
+  },
+  {
+    "id": "p48",
+    "split": "test",
+    "title": "Sala de espera virtual",
+    "text": "O paciente faz check-in pelo celular ao chegar à clínica, lendo um QR Code no balcão. A tela mostra a posição na ordem de atendimento e a espera estimada, calculada pela duração média das últimas 20 consultas daquele profissional. Atraso acima de 30 minutos gera aviso para quem ainda não chegou. O painel da recepção usa iniciais, nunca o nome completo, porque a TV fica visível para todos.",
+    "scope": "clinaro",
+    "expected": "create",
+    "target": null
+  }
+]

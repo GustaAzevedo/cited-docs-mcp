@@ -1,15 +1,16 @@
 {
-  "name": "cited-docs-mcp",
-  "version": "0.1.0",
+  "name": "second-brain-mcp",
+  "version": "0.2.0",
   "private": true,
-  "description": "A small, read-only MCP server that searches a folder of Markdown files and answers with the file and lines to cite",
+  "description": "A curated memory for people and AI agents: Markdown in git, measured search over MCP, and a person who approves every change",
   "license": "MIT",
   "type": "module",
   "bin": {
-    "cited-docs-mcp": "dist/main.js"
+    "brain": "dist/main.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "connect"
   ],
   "engines": {
     "node": ">=22.12"
@@ -18,8 +19,8 @@
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && vitest run",
-    "eval": "npm run build && node eval/run.mjs",
-    "ask": "node scripts/ask.mjs"
+    "brain": "node dist/main.js",
+    "lab": "npm run build && node lab/run.mjs dev"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.6.0",
@@ -30,5 +31,8 @@
     "@types/node": "^22.20.8",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
+  },
+  "optionalDependencies": {
+    "@huggingface/transformers": "^4.3.2"
   }
 }

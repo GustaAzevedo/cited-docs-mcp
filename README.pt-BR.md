@@ -1,139 +1,142 @@
-# Cited Docs MCP
+# Second Brain MCP
 
-Um servidor [MCP](https://modelcontextprotocol.io) pequeno e só de leitura. Com ele, um assistente de IA pesquisa em uma pasta de arquivos Markdown e responde com o arquivo e as linhas que usou.
+Uma memória curada para pessoas e agentes de IA. O conhecimento é Markdown no seu próprio repositório git. Os agentes pesquisam e propõem mudanças por [MCP](https://modelcontextprotocol.io), e **uma pessoa aprova cada uma**.
 
 *[Read in English](README.md)*
 
-```text
-$ npm run ask -- "undo a release"
-
-guides/deployment.md:13-16  Deployment > Rollback
-    Run `harbor release undo`. It points traffic back to the previous image in less than a minute. ...
+```mermaid
+flowchart LR
+    A[Agente trabalha] -->|pesquisa e lê| V[(Notas aprovadas)]
+    A -->|propõe o que aprendeu| I[Caixa de entrada]
+    I -->|antes e depois| P{Pessoa}
+    P -->|aprova| V
+    P -->|recusa, com o motivo| L[Registro]
 ```
 
 ## O problema
 
-A documentação de um projeto costuma ser longa demais para colar em uma conversa, e é difícil confiar em uma resposta sem fonte.
+Agentes de IA esquecem de uma sessão para outra, e a solução comum piora a situação. Um arquivo longo de instruções enche o contexto. Uma memória que se escreve sozinha repete, se contradiz e guarda os próprios erros.
 
-| O que a pessoa precisa | O que o servidor faz |
+| O que dá errado | O que acontece aqui |
 |---|---|
-| Só a parte que importa | Divide os arquivos por título e devolve as melhores seções |
-| Conferir a resposta | Todo resultado traz o arquivo, os títulos e as linhas exatas |
-| Nenhuma surpresa no computador | Nunca escreve, nunca usa a rede e nunca sai da pasta |
-| Informação atual | Cada chamada percebe os arquivos alterados. Não há o que reindexar |
+| O mesmo assunto em cinco notas | Antes de salvar, as notas parecidas são comparadas, e a pessoa vê as mais próximas |
+| Decisão antiga ainda em uso | A decisão substituída sai da busca e fica como histórico |
+| Contexto cheio do que ninguém precisa | A busca devolve uma linha por nota. O agente lê só o que escolher |
+| Ninguém sabe se a memória ainda funciona | Cada nota traz perguntas, e elas viram testes |
+| Uma ideia errada vira regra | Nada sem aprovação é encontrado |
 
-É a etapa de busca do RAG, sozinha. Quem escreve a resposta é o assistente que você conectar.
+## Funciona?
 
-## Como rodar
+Foi construído em cinco rodadas de hipótese, mudança e medição. Metade das perguntas ficou fechada até a última.
+
+- **Mesmo acerto, com 59% menos texto lido.** Quatro agentes responderam a 14 perguntas, dois com ferramentas de arquivo e dois com este servidor. Todos acertaram as 14.
+- **81% das notas certas entre os cinco primeiros resultados**, contra 64% só com palavras. Leva cerca de 50 ms, no seu computador.
+- **Quando uma proposta repetia uma nota, essa nota sempre estava entre as cinco mais próximas**, em 36 de 36 casos.
+
+O que não funcionou foi removido ou está declarado: as ligações não melhoraram a ordem dos resultados, o sistema não soube dizer sozinho quando não havia resposta, e a busca não é melhor que usar só o significado. [Todos os resultados](docs/evidence.md) (em inglês).
+
+Os testes usaram 70 notas inventadas. Espere números diferentes em um vault real.
+
+## Experimente
 
 Você precisa do [Node.js](https://nodejs.org) 22.12 ou mais novo.
 
 ```bash
-git clone https://github.com/GustaAzevedo/cited-docs-mcp.git
-cd cited-docs-mcp
+git clone https://github.com/GustaAzevedo/second-brain-mcp.git
+cd second-brain-mcp
 npm ci
 npm run build
-npm run ask -- "How do I undo a release?"
+npm run brain -- model
+npm run brain -- search "por quanto tempo o caixa vende sem internet?" --vault bench/vault
 ```
 
-O último comando pesquisa nos documentos de exemplo de `examples/handbook`, sem IA e sem conta. Para pesquisar em uma pasta sua, coloque-a no fim: `npm run ask -- "sua pergunta" /caminho/dos/docs`.
+A etapa do modelo baixa cerca de 125 MB, uma vez. Sem ela, tudo funciona só com palavras. Nada do que você escreve sai do seu computador.
 
-### Conectar um assistente
-
-**Claude Code**
+## Conectar suas ferramentas
 
 ```bash
-claude mcp add docs -- node /caminho/completo/cited-docs-mcp/dist/main.js /caminho/completo/dos/seus/docs
+npm run brain -- connect claude --vault /caminho/do/seu/vault
+npm run brain -- connect kiro --vault /caminho/do/seu/vault
 ```
 
-**Outros clientes** que leem um arquivo JSON, como o Claude Desktop:
+Cada comando mostra a configuração pronta para colar e não altera nada.
 
-```json
-{
-  "mcpServers": {
-    "docs": {
-      "command": "node",
-      "args": ["/caminho/completo/cited-docs-mcp/dist/main.js", "/caminho/completo/dos/seus/docs"]
-    }
-  }
-}
-```
-
-No Windows, escreva os caminhos com barras normais, como `C:/projetos/docs`.
-
-## As ferramentas
-
-| Ferramenta | Uso |
-|---|---|
-| `search_docs` | Encontra seções por palavra, com um trecho curto de cada uma |
-| `read_section` | Lê uma seção pelo id. As longas vêm em partes |
-| `list_docs` | Lista os arquivos, ou as seções de um arquivo |
-
-Um id é como `guides/deployment.md#rollback`, que também funciona como link no GitHub.
-
-## Qualidade da busca
-
-`npm run eval` faz 21 perguntas pelo servidor real e compara cada resultado com a seção que tem a resposta.
-
-| Perguntas | Seção certa em primeiro | Entre as cinco primeiras |
+| Ferramenta | Conexão | Hábito |
 |---|---|---|
-| 10 que usam as palavras do documento | 10 | 10 |
-| 8 que usam outras palavras | 3 | 6 |
+| Claude Code | O comando mostrado | Copie [`team-memory`](connect/skills/team-memory/SKILL.md) para `.claude/skills/` |
+| Kiro | `~/.kiro/settings/mcp.json` | Copie a skill para `.kiro/skills/` e [o steering](connect/kiro-steering.md) para `.kiro/steering/` |
+| Kiro Crew | Customize > MCP Servers | A mesma skill |
 
-Outras três perguntas não têm resposta nos documentos. O servidor não devolveu nada em uma delas e trouxe seções sem relação nas outras duas.
+Os agentes recebem quatro ferramentas: `brain_search`, `brain_read`, `brain_propose` e `brain_health`. Nenhuma delas aprova.
 
-**O que isso significa:** a busca compara palavras, não significado. "How long does a login last?" não encontra a seção que diz "tokens expire". Um assistente pode pesquisar de novo com outros termos, e cada resultado mostra quais palavras foram encontradas, mas este teste não mede isso.
+## No dia a dia
 
-**Leia os números com cuidado.** Os oito arquivos de exemplo e as perguntas foram escritos para este projeto, pelo mesmo autor. A união de singular e plural entrou depois da primeira medição, que teve 2 e 4 na segunda linha. Eles servem para perceber uma mudança que piore a busca. Não preveem o resultado nos seus documentos.
+| Comando | O que faz |
+|---|---|
+| `brain review` | Mostra cada proposta como antes e depois, e pergunta o que fazer |
+| `brain promote <nota>` | Aprova um rascunho que você mesmo escreveu |
+| `brain health` | Notas repetidas, revisões vencidas, ligações quebradas, perguntas perdidas |
+| `brain check` | Roda os testes do próprio vault. Bom para a CI dele |
+| `brain brief` | Uma linha para o começo da sessão |
 
-Não há promessa de economia de tokens. O mesmo comando mostra quantos caracteres foram enviados por pergunta, e isso depende do tamanho dos seus documentos: em uma pasta pequena, ler tudo pode ser igualmente bom.
+Rode como `npm run brain -- review`, com o seu vault em `BRAIN_VAULT`. A aprovação cria um commit em uma branch, nunca na `main`, e nada é enviado.
 
-**Velocidade:** com 2.000 arquivos gerados (cerca de 14 MB) em um notebook com Windows, a primeira busca levou 2,7 segundos, e as cinco seguintes, menos de 0,9.
+## O vault
+
+A ferramenta e o conteúdo ficam em repositórios separados. O vault é uma pasta de arquivos Markdown e abre no Obsidian.
+
+```markdown
+---
+type: adr
+scope: checkout
+status: canonical
+summary: "Preços são guardados em centavos inteiros, nunca em decimais."
+owner: time-de-pagamentos
+updated: 2026-05-10
+review_by:
+related: ["[[incidente-de-arredondamento]]"]
+---
+
+# Preços em centavos inteiros
+...
+```
+
+Só as notas `canonical` são encontradas. Os tipos são `source`, `concept`, `stack`, `playbook`, `glossary`, `domain-rule`, `persona`, `metric`, `product`, `feature`, `outcome`, `adr` e `learning`. As notas ficam em qualquer subpasta. A raiz, `_system` e `00-inbox` não entram na busca.
+
+## As ideias por trás
+
+| Ideia | De onde vem | Aqui |
+|---|---|---|
+| Aprender rápido em um lugar, integrar devagar em outro | [Sistemas complementares de aprendizagem](https://doi.org/10.1037/0033-295X.102.3.419), 1995 | Caixa de entrada e notas aprovadas |
+| Uma memória pode mudar quando é lembrada | [Reconsolidação](https://doi.org/10.1038/35021052), 2000 | A atualização exige a versão que foi lida |
+| Mudanças pequenas guardam detalhes que a reescrita perde | [ACE](https://arxiv.org/abs/2510.04618), 2025 | Uma seção por vez |
+| Agentes sozinhos deixam a organização se desgastar | [Zhou et al.](https://arxiv.org/abs/2607.26637), 2026 | Uma pessoa aprova |
+| Busca simples vence a maioria das memórias complexas | [Bao et al.](https://arxiv.org/abs/2610.30755), 2026 | Sem banco de grafos nem de vetores |
+
+"Cérebro" é uma inspiração, não uma promessa. [A leitura completa](docs/research.md) (em inglês) passa por laboratórios da China, dos Estados Unidos e da Europa.
+
+## Decisões
+
+| Escolha | Em vez de | Por quê |
+|---|---|---|
+| Markdown no git | Banco de dados | Histórico, revisão e cópia de segurança já existem, e as pessoas conseguem ler |
+| Busca em memória | Banco de vetores | Menos de um segundo com 2.000 notas, e nada para operar |
+| [Granite](https://huggingface.co/ibm-granite/granite-embedding-97m-multilingual-r2), neste computador | API paga | Privado, sem chave e sem custo. Encontrou mais que o outro modelo testado |
+| Nenhum modelo dentro do servidor | Fusão e resumo automáticos | O agente já é um, e erros na memória se espalham |
+| Respostas em texto simples | JSON | 25% menor |
 
 ## Segurança
 
-| Ataque | Defesa | Prova |
-|---|---|---|
-| Pedir um arquivo fora da pasta | Nenhuma ferramenta abre um caminho. Os ids são procurados na lista de seções já encontradas | [`server.test.ts`](test/server.test.ts), com 12 caminhos hostis |
-| Um link dentro da pasta que aponta para fora | Links nunca são seguidos e aparecem como ignorados | [`library.test.ts`](test/library.test.ts) |
-| Ler configurações e chaves | Só `.md` e `.markdown`. Arquivos e pastas ocultos são ignorados | `library.test.ts` |
-| Arquivos feitos para esgotar o computador | Limites de tamanho, quantidade e profundidade. O tempo de leitura é proporcional ao tamanho | [`markdown.test.ts`](test/markdown.test.ts) |
-| Argumentos inesperados | Todo campo tem tipo e limite, e campos desconhecidos são recusados | `server.test.ts` |
-| Segredos no repositório e bibliotecas vulneráveis | Gitleaks e OSV-Scanner a cada mudança | [`ci.yml`](.github/workflows/ci.yml) |
-
-**O que ele não impede:** um documento pode conter texto escrito para manipular o assistente. O servidor o devolve como dado e avisa o assistente para não obedecer, mas isso é um pedido, não uma barreira. Aponte só para pastas em que você confia e mantenha a confirmação do seu cliente ligada nas ferramentas que alteram coisas.
-
-## Decisões e o que elas custam
-
-| Decisão | Por quê | Custo |
-|---|---|---|
-| Busca por palavra (BM25), sem embeddings | Nenhum modelo para baixar, nenhuma chave e sempre a mesma resposta | Não encontra sinônimos, como medido acima |
-| Seções como unidade, não pedaços de tamanho fixo | A citação aponta para algo que uma pessoa reconhece | Uma seção pode ser muito curta ou muito longa |
-| Confere a pasta a cada chamada | Sem processo em segundo plano e sem resposta desatualizada | Busca mais lenta em pastas muito grandes |
-| Só stdio, sem HTTP | Nenhuma porta aberta e nenhum login para proteger | Uma pessoa, em um computador |
-| Duas bibliotecas em execução, o SDK oficial do MCP e o Zod | Menos para atualizar e em que confiar | A busca é escrita aqui, em [`search.ts`](src/search.ts) |
-
-Segue a especificação 2026-07-28 do MCP, e um teste confirma que clientes da versão 2025-06-18 continuam funcionando.
-
-## Testes
-
-```bash
-npm test
-npm run eval
-```
-
-São 75 testes. Os de `server.test.ts` iniciam o servidor compilado como um processo separado e falam com ele pelo cliente oficial.
+- Os agentes só escrevem na caixa de entrada. Atalhos para outras pastas não são seguidos, e nada é gravado fora do vault.
+- Formatos comuns de chaves e senhas são recusados. Isso pega acidentes, não alguém que tente esconder uma.
+- Caracteres ocultos são recusados, então o que você revisa é o que será salvo.
+- Um agente que tem o seu terminal pode fazer o que você pode. Proteja a branch `main` do vault e revise os pull requests.
 
 ## Limites
 
-- Até 2.000 arquivos, 1 MB cada e 50 MB no total. O que ficar de fora aparece em `skipped`.
-- Só títulos que começam com `#`. Os sublinhados com `===` são lidos como texto.
-- As palavras comuns ignoradas são só do inglês e do português. Idiomas escritos sem espaços, como o chinês, têm busca ruim.
-- Hard links parecem arquivos comuns e, por isso, são lidos.
-
-## Tecnologias
-
-TypeScript, Node.js, SDK 2 do MCP para TypeScript, Zod, Vitest, GitHub Actions
+- Testado em português e inglês, e com vaults pequenos. Só a primeira parte de uma nota muito longa conta para o significado, mas as palavras cobrem tudo.
+- A comparação com agentes foi pequena: 14 perguntas e quatro agentes.
+- Ele não funde, esquece nem aprova sozinho. É de propósito.
 
 ## Licença
 

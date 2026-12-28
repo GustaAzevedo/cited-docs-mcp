@@ -13,7 +13,10 @@ export const LIMITS = {
 export interface Library {
   sections: Section[];
   files: string[];
-  characters: number;
+  /** The whole text of each file, by name. */
+  texts: Map<string, string>;
+  /** Other files the caller asked for by name. */
+  extra: Map<string, string>;
   /** What was left out, so that an incomplete answer never looks complete. */
   skipped: { path: string; reason: string }[];
 }
@@ -21,7 +24,7 @@ export interface Library {
 interface CachedFile {
   stamp: string;
   bytes: number;
-  characters: number;
+  text: string;
   sections: Section[];
 }
 
@@ -37,14 +40,21 @@ export class LibraryReader {
   #last: { key: string; library: Library } | undefined;
   #pending: Promise<Library> | undefined;
 
-  private constructor(root: string) {
+  readonly #extra: string[];
+
+  private constructor(root: string, extra: string[]) {
     this.#root = root;
+    this.#extra = extra;
   }
 
-  static async open(folder: string): Promise<LibraryReader> {
+  get root(): string {
+    return this.#root;
+  }
+
+  static async open(folder: string, extra: string[] = []): Promise<LibraryReader> {
     const root = await realpath(folder);
     if (!(await lstat(root)).isDirectory()) throw new Error("Not a folder");
-    return new LibraryReader(root);
+    return new LibraryReader(root, extra);
   }
 
   /**
@@ -59,7 +69,7 @@ export class LibraryReader {
   }
 
   async #scan(): Promise<Library> {
-    const library: Library = { sections: [], files: [], characters: 0, skipped: [] };
+    const library: Library = { sections: [], files: [], texts: new Map(), extra: new Map(), skipped: [] };
     const next = new Map<string, CachedFile>();
     let totalBytes = 0;
 
@@ -100,13 +110,19 @@ export class LibraryReader {
           totalBytes += file.bytes;
           next.set(name, file);
           library.files.push(name);
-          library.characters += file.characters;
+          library.texts.set(name, file.text);
           for (const section of file.sections) library.sections.push(section);
         }
       }
     };
 
     await visit(this.#root, 0);
+    for (const name of this.#extra) {
+      const file = await this.#read(path.join(this.#root, name), name, LIMITS.fileBytes);
+      if ("reason" in file) continue;
+      next.set(name, file);
+      library.extra.set(name, file.text);
+    }
     this.#cache = next;
     const key = JSON.stringify([[...next].map(([name, file]) => [name, file.stamp]), library.skipped]);
     if (this.#last?.key !== key) this.#last = { key, library };
@@ -131,7 +147,7 @@ export class LibraryReader {
       const buffer = await handle.readFile();
       if (buffer.includes(0)) return { reason: "not a text file" };
       const text = buffer.toString("utf8");
-      return { stamp, bytes: buffer.length, characters: text.length, sections: splitSections(name, text) };
+      return { stamp, bytes: buffer.length, text, sections: splitSections(name, text) };
     } catch {
       return { reason: "can't be read" };
     } finally {

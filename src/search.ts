@@ -1,10 +1,15 @@
-import type { Section } from "./markdown.js";
+/** Text to index. Words in the title count more than words in the body. */
+export interface Document {
+  title: string;
+  body: string;
+}
 
 export interface Match {
-  section: Section;
+  /** Position of the document in the list given to the index. */
+  index: number;
   score: number;
-  /** Query words found in the section. */
-  matched: string[];
+  /** How much of the query the document covers, from 0 to 1. Rare words count more. */
+  coverage: number;
 }
 
 /** Words too common to say what a question is about, in English and Portuguese. */
@@ -32,48 +37,50 @@ function words(text: string): string[] {
 
 const K1 = 1.2;
 const B = 0.75;
-/** A word in the heading says more about a section than one in its body. */
+/** A word in the title says more about a document than one in its body. */
 const HEADING_WEIGHT = 3;
 
-/** Ranks sections by BM25, the usual formula for keyword search. */
+/** Ranks documents by BM25, the usual formula for keyword search. */
 export class SearchIndex {
-  readonly #sections: Section[];
+  readonly #size: number;
   readonly #postings = new Map<string, Map<number, number>>();
   readonly #lengths: number[] = [];
   readonly #averageLength: number;
 
-  constructor(sections: Section[]) {
-    this.#sections = sections;
+  constructor(documents: Document[]) {
+    this.#size = documents.length;
     let total = 0;
-    sections.forEach((section, index) => {
-      const body = words(section.lines.join("\n"));
-      const headings = words(section.headings.join(" "));
+    documents.forEach((document, index) => {
+      const body = words(document.body);
+      const headings = words(document.title);
       for (const word of body) this.#count(word, index, 1);
       for (const word of headings) this.#count(word, index, HEADING_WEIGHT);
       const length = body.length + headings.length * HEADING_WEIGHT;
       this.#lengths.push(length);
       total += length;
     });
-    this.#averageLength = total / Math.max(1, sections.length);
+    this.#averageLength = total / Math.max(1, documents.length);
   }
 
   search(query: string, limit: number): Match[] {
     const all = split(query);
     const meaningful = all.filter((word) => !STOPWORDS.has(word));
-    // The key is what the index knows, and the value is what the person typed.
-    const asked = new Map((meaningful.length > 0 ? meaningful : all).map((word) => [singular(word), word]));
+    const asked = new Set((meaningful.length > 0 ? meaningful : all).map(singular));
 
-    const found = new Map<number, { score: number; matched: string[] }>();
-    for (const [key, word] of asked) {
-      const postings = this.#postings.get(key);
+    const found = new Map<number, { score: number; known: number }>();
+    let total = 0;
+    for (const word of asked) {
+      const postings = this.#postings.get(word);
+      const count = postings?.size ?? 0;
+      const idf = Math.log(1 + (this.#size - count + 0.5) / (count + 0.5));
+      total += idf;
       if (!postings) continue;
-      const idf = Math.log(1 + (this.#sections.length - postings.size + 0.5) / (postings.size + 0.5));
       for (const [index, frequency] of postings) {
         const lengthRatio = this.#lengths[index]! / this.#averageLength;
         const score = (idf * frequency * (K1 + 1)) / (frequency + K1 * (1 - B + B * lengthRatio));
-        const entry = found.get(index) ?? { score: 0, matched: [] };
+        const entry = found.get(index) ?? { score: 0, known: 0 };
         entry.score += score;
-        entry.matched.push(word);
+        entry.known += idf;
         found.set(index, entry);
       }
     }
@@ -81,9 +88,7 @@ export class SearchIndex {
     return [...found]
       .sort(([a, x], [b, y]) => y.score - x.score || a - b)
       .slice(0, limit)
-      .map(([index, { score, matched }]) => ({
-        section: this.#sections[index]!, score, matched,
-      }));
+      .map(([index, { score, known }]) => ({ index, score, coverage: known / total }));
   }
 
   #count(word: string, index: number, weight: number): void {
@@ -91,20 +96,6 @@ export class SearchIndex {
     if (!postings) this.#postings.set(word, (postings = new Map()));
     postings.set(index, (postings.get(index) ?? 0) + weight);
   }
-}
-
-/** The lines around the one with most query words, so the reader can judge the match. */
-export function excerpt(section: Section, matched: string[], maxCharacters: number): string {
-  const wanted = new Set(matched.map(singular));
-  let best = 0;
-  let bestHits = 0;
-  section.lines.forEach((line, index) => {
-    if (index === 0 && section.level > 0) return; // The heading is already in the answer.
-    const hits = new Set(words(line).filter((word) => wanted.has(word))).size;
-    if (hits > bestHits) [best, bestHits] = [index, hits];
-  });
-  const from = bestHits > 0 ? best : section.level > 0 ? 1 : 0;
-  return clip(section.lines.slice(from, from + 8).join("\n").trim(), maxCharacters);
 }
 
 /** Cuts text without splitting an emoji or another character stored as a pair. */

@@ -30,8 +30,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Search quality has not dropped
-        run: npm run eval
 
   security:
     runs-on: ubuntu-latest

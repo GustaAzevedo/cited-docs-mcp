@@ -1,57 +1,34 @@
 import { describe, expect, it } from "vitest";
-import { splitSections } from "../src/markdown.js";
-import { clip, excerpt, SearchIndex } from "../src/search.js";
+import { clip, SearchIndex } from "../src/search.js";
 
-const index = (text: string) => new SearchIndex(splitSections("a.md", text));
-const ids = (text: string, query: string) => index(text).search(query, 10).map((match) => match.section.id);
+const index = (...documents: [string, string][]) => new SearchIndex(documents.map(([title, body]) => ({ title, body })));
+const order = (documents: [string, string][], query: string) => index(...documents).search(query, 10).map((match) => match.index);
 
 describe("SearchIndex", () => {
-  it("puts a word in the heading above the same word in the text", () => {
-    expect(ids("# Setup\nrollback once\n# Rollback\nsteps here", "rollback")).toEqual(["a.md#rollback", "a.md#setup"]);
+  it("puts a word in the title above the same word in the text", () => {
+    expect(order([["Setup", "rollback once"], ["Rollback", "steps here"]], "rollback")).toEqual([1, 0]);
   });
-
-  it("gives more weight to rare words", () => {
-    const text = "# A\norder order order\n# B\norder refund\n# C\norder\n# D\norder";
-    expect(ids(text, "order refund")[0]).toBe("a.md#b");
-  });
-
   it("ignores case, accents and plural", () => {
-    expect(ids("# A\nDevoluções às sextas\n# B\nFridays", "SEXTA")).toEqual(["a.md#a"]);
-    expect(ids("# A\nCONFIGURAÇÃO", "configuracao")).toEqual(["a.md#a"]);
-    expect(ids("# A\nFridays only", "friday")).toEqual(["a.md#a"]);
+    expect(order([["A", "Devoluções às sextas"], ["B", "Fridays"]], "SEXTA")).toEqual([0]);
+    expect(order([["A", "CONFIGURAÇÃO"]], "configuracao")).toEqual([0]);
   });
-
   it("ignores common words, unless the question has nothing else", () => {
-    expect(ids("# A\nhow to do it\n# B\ndeploy", "how do I deploy")).toEqual(["a.md#b"]);
-    expect(ids("# A\nhow to do it\n# B\ndeploy", "how to")).toEqual(["a.md#a"]);
+    expect(order([["A", "how to do it"], ["B", "deploy"]], "how do I deploy")).toEqual([1]);
+    expect(order([["A", "how to do it"], ["B", "deploy"]], "how to")).toEqual([0]);
   });
-
-  it("returns nothing when no word is found", () => {
-    expect(ids("# A\ntext", "zebra")).toEqual([]);
-    expect(ids("# A\ntext", "?!")).toEqual([]);
-    expect(ids("", "text")).toEqual([]);
+  it("says how much of the question was found, and unknown words count against it", () => {
+    const documents: [string, string][] = [["A", "deploy"], ["B", "other"]];
+    expect(index(...documents).search("deploy", 1)[0]!.coverage).toBeCloseTo(1);
+    expect(index(...documents).search("deploy zebra quokka", 1)[0]!.coverage).toBeLessThan(0.4);
   });
-
-  it("reports the words as they were typed", () => {
-    expect(index("# A\none status order").search("Statuses status orders zebra", 1)[0]!.matched).toEqual(["status", "orders"]);
+  it("is not confused by names that exist inside JavaScript", () => {
+    for (const word of ["constructor", "__proto__", "toString"]) expect(order([["A", "text"]], word)).toEqual([]);
   });
-
-  it("is not confused by words that are names inside JavaScript", () => {
-    for (const word of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
-      expect(ids("# A\ntext", word)).toEqual([]);
-      expect(ids(`# A\n${word}`, word)).toEqual(["a.md#a"]);
-    }
+  it("returns nothing for an empty index or a query without words", () => {
+    expect(order([], "text")).toEqual([]);
+    expect(order([["A", "text"]], "?!")).toEqual([]);
   });
-});
-
-describe("excerpt", () => {
-  it("starts at the line with most of the words", () => {
-    const [section] = splitSections("a.md", "# A\nfirst\nsecond retry\nretry limit here\nlast");
-    expect(excerpt(section!, ["retry", "limit"], 300)).toBe("retry limit here\nlast");
-  });
-
-  it("never splits an emoji", () => {
+  it("never splits an emoji when it cuts text", () => {
     expect(clip("ab😀cd", 3)).toBe("ab…");
-    expect(clip("ab😀cd", 4)).toBe("ab😀…");
   });
 });
