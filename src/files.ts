@@ -12,7 +12,8 @@ export interface Changes {
 }
 
 /** Creates the folder and proves that the file is inside the vault, even when a link is in the way. */
-async function placeInside(root: string, file: string): Promise<string> {
+async function placeInside(vault: string, file: string): Promise<string> {
+  const root = await realpath(vault);
   const full = path.resolve(root, file);
   const relative = path.relative(root, full);
   if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) throw new Refusal("This file is outside the vault.");

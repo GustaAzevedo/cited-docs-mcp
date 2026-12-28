@@ -168,6 +168,12 @@ describe("review", () => {
     await expect(read(CACHE)).rejects.toThrow();
     expect(await finish(root, state)).toBeUndefined();
   });
+  it("accepts a vault opened through another path, such as a link or a short Windows name", async () => {
+    const alias = path.join(base, "alias");
+    await symlink(root, alias, "junction");
+    await writeInside(alias, "20-knowledge/new.md", "x");
+    expect(await read("20-knowledge/new.md")).toBe("x");
+  });
   it("never writes outside the vault", async () => {
     for (const file of ["../out.md", "a/../../out.md", path.join(base, "out.md"), "."]) await expect(writeInside(root, file, "x")).rejects.toThrow("outside the vault");
   });
