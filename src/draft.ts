@@ -10,7 +10,7 @@ export function visible(text: string): string {
 }
 
 const clean = (max: number) => z.string().trim().min(1).max(max).refine((text) => !HIDDEN.test(text.replace(/\r\n/g, "\n")), "Remove control or invisible characters");
-const line = (max: number) => clean(max).regex(/^[^\n\t"\\|]*$/, "Use one line, without tabs, quotes, backslashes or |");
+export const line = (max: number) => clean(max).regex(/^[^\n\t"\\|]*$/, "Use one line, without tabs, quotes, backslashes or |");
 export const noteName = z.string().trim().min(1).max(200);
 export const scopeName = z.string().max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "Use lower-case words joined by hyphens");
 

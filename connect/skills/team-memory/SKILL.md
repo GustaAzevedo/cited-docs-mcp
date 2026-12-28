@@ -18,6 +18,7 @@ description: Keeps the team's curated memory useful. Use at the end of a task, a
 
 4. Write for someone who was not here: what was decided or learned, why, the numbers, and when it does not apply. One idea in each note.
 5. Give one to three questions this must answer. They become permanent tests, so make them specific.
-6. Tell the person what you proposed. Only a person approves, with `brain review`.
+6. If you searched and nothing answered, and you did not find the answer either, record the question with `brain_missing`. It shows which note to write next.
+7. Tell the person what you proposed. Only a person approves, with `brain review`.
 
 Never write passwords, keys or customer data. Never edit the vault's files directly.

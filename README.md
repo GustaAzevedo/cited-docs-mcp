@@ -67,7 +67,7 @@ Each one prints the configuration, ready to paste, and changes nothing.
 | Kiro | `~/.kiro/settings/mcp.json` | Copy the skill to `.kiro/skills/` and [the steering](connect/kiro-steering.md) to `.kiro/steering/` |
 | Kiro Crew | Customize > MCP Servers | The same skill |
 
-Agents get four tools: `brain_search`, `brain_read`, `brain_propose` and `brain_health`. None of them approves.
+Agents get five tools: `brain_search`, `brain_read`, `brain_propose`, `brain_missing` and `brain_health`. None of them approves.
 
 ## Day by day
 
@@ -76,6 +76,7 @@ Agents get four tools: `brain_search`, `brain_read`, `brain_propose` and `brain_
 | `brain review` | Shows each proposal as before and after, and asks what to do |
 | `brain promote <note>` | Approves a draft you wrote yourself |
 | `brain health` | Repeated notes, overdue reviews, broken links, lost questions |
+| `brain gaps` | Questions no note answered, the most repeated first. It says which note to write next |
 | `brain check` | Runs the vault's own tests. Good for the vault's CI |
 | `brain brief` | One line for the start of a session |
 

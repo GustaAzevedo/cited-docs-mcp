@@ -2,6 +2,7 @@ import { isCurrent, type Brain } from "./brain.js";
 import { listProposals, today } from "./curate.js";
 import { visible } from "./draft.js";
 import { unrecorded } from "./files.js";
+import { openGaps } from "./gaps.js";
 import { readQuestions } from "./plan.js";
 
 const MAX_CHARACTERS = 8_000;
@@ -42,6 +43,8 @@ export async function health(brain: Brain, closeAbove: number | undefined): Prom
     add("close subjects with no link", pairs.filter((pair) => pair.meaning < closeAbove + 0.06 && !neighbors.get(pair.a)!.has(pair.b))
       .slice(0, 5).map((pair) => `${pair.a} ~ ${pair.b}`));
   }
+  const gaps = (await openGaps(brain)).length;
+  if (gaps > 0) lines.push(`questions nobody answered: ${gaps}. A person sees them with: brain gaps`);
   const tests = await check(brain);
   const lost = tests.filter((row) => row.rank === 0);
   add("question that does not find its note", lost.map((row) => `"${row.question}" should find ${row.note}`));

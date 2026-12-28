@@ -11,6 +11,7 @@ import { approve, listProposals, today } from "./curate.js";
 import { visible } from "./draft.js";
 import { GRANITE as MODEL, localEmbedder, type Embedder } from "./embedder.js";
 import { finish, record, requireWorkBranch, withLock } from "./files.js";
+import { openGaps } from "./gaps.js";
 import { check, health } from "./health.js";
 import { planPromotion, Refusal, scopesOf } from "./plan.js";
 import { report, review } from "./review.js";
@@ -23,6 +24,7 @@ const HELP = `brain: a curated memory for people and AI agents
   brain review                See each proposal as before and after, and decide
   brain promote <note>        Approve a draft that is already in the vault
   brain health                Show what needs care
+  brain gaps                  Questions no note answered, the most repeated first
   brain check                 Run the vault's own questions, and fail when one finds nothing
   brain brief                 One line for the start of a session
   brain model                 Download the search model (about 125 MB)
@@ -108,6 +110,12 @@ async function run(name: string | undefined, value: string): Promise<number> {
     case "health":
       for (const line of await health(brain, closeAbove)) print(line);
       return 0;
+    case "gaps": {
+      const gaps = await openGaps(brain);
+      for (const { question, scope, days, file } of gaps) print(visible(`${days.length}x [${scope}] ${question} (${file})`));
+      if (gaps.length === 0) print("Every recorded question has a note.");
+      return 0;
+    }
     case "check": {
       const rows = await check(brain);
       const lost = rows.filter((row) => row.rank === 0);
